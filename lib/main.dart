@@ -15,25 +15,59 @@ void main() {
   runApp(const MainApp());
 }
 
-class MainApp extends StatelessWidget {
+class MainApp extends StatefulWidget {
   const MainApp({super.key});
+
+  @override
+  State<MainApp> createState() {
+    return _MainAppState();
+  }
+}
+
+class _MainAppState extends State<MainApp> {
+  bool darkMode = false;
+
+  void changeTheme(bool value) {
+    setState(() {
+      darkMode = value;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'MCAST Equipment Loan Administration',
+      title: 'LoanApp',
       debugShowCheckedModeBanner: false,
+
       theme: ThemeData(
-        colorSchemeSeed: Colors.deepPurple,
+        colorSchemeSeed: Colors.blue,
+        brightness: Brightness.light,
+      ),
+
+      darkTheme: ThemeData(
+        colorSchemeSeed: Colors.blue,
         brightness: Brightness.dark,
       ),
-      home: const LoanDesk(),
+
+      themeMode: darkMode ? ThemeMode.dark : ThemeMode.light,
+
+      home: LoanDesk(
+        darkMode: darkMode,
+        changeTheme: changeTheme,
+      ),
     );
   }
 }
 
 class LoanDesk extends StatefulWidget {
-  const LoanDesk({super.key});
+  final bool darkMode;
+  final void Function(bool) changeTheme;
+
+  const LoanDesk({
+    super.key,
+    required this.darkMode,
+    required this.changeTheme,
+  });
 
   @override
   State<LoanDesk> createState() {
@@ -210,18 +244,22 @@ class _LoanDeskState extends State<LoanDesk> {
     return Scaffold(
       appBar: AppBar(
         title: Text(title),
-        backgroundColor: Colors.blue,
+        backgroundColor: widget.darkMode
+            ? Colors.blueGrey.shade900
+            : Colors.blue.shade800,
         foregroundColor: Colors.white,
       ),
       drawer: Drawer(
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            const DrawerHeader(
+            DrawerHeader(
               decoration: BoxDecoration(
-                color: Colors.blue,
+                color: widget.darkMode
+                    ? Colors.blueGrey.shade900
+                    : Colors.blue.shade800,
               ),
-              child: Text(
+              child: const Text(
                 'LoanApp',
                 style: TextStyle(
                   color: Colors.white,
@@ -230,17 +268,30 @@ class _LoanDeskState extends State<LoanDesk> {
                 ),
               ),
             ),
+
             ListTile(
               leading: const Icon(Icons.inventory_2),
               title: const Text('Catalogue'),
               selected: screen == 0,
               onTap: () => selectScreen(0),
             ),
+
             ListTile(
               leading: const Icon(Icons.schedule),
               title: const Text('Active Loans'),
               selected: screen == 1,
               onTap: () => selectScreen(1),
+            ),
+
+            const Divider(),
+
+            SwitchListTile(
+              secondary: const Icon(Icons.dark_mode),
+              title: const Text('Dark Mode'),
+              value: widget.darkMode,
+              onChanged: (value) {
+                widget.changeTheme(value);
+              },
             ),
           ],
         ),
