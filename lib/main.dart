@@ -25,10 +25,9 @@ class MainApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorSchemeSeed: Colors.deepPurple,
-        brightness:
-            Brightness.dark, // dark theme base on the colour seed deepPurple
+        brightness: Brightness.dark,
       ),
-      home: LoanDesk(),
+      home: const LoanDesk(),
     );
   }
 }
@@ -67,7 +66,9 @@ class _LoanDeskState extends State<LoanDesk> {
     try {
       final openedJSON = await JSONLoadSave.open();
       final savedLoans = await openedJSON.read();
+
       if (!mounted) return;
+
       setState(() {
         jsonLoadSave = openedJSON;
         loans = savedLoans;
@@ -101,7 +102,9 @@ class _LoanDeskState extends State<LoanDesk> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save the change. Try again.')),
+        const SnackBar(
+          content: Text('Could not save the change. Try again.'),
+        ),
       );
     } finally {
       if (mounted) {
@@ -113,19 +116,25 @@ class _LoanDeskState extends State<LoanDesk> {
   Future<void> borrow(String itemId) async {
     // if (saving || isOnLoan(itemId)) return;
     final borrowedDateTime = DateTime.now();
+
     final loan = Loan(
       itemId: itemId,
       borrowedDateTime: borrowedDateTime,
       dueDateTime: borrowedDateTime.add(const Duration(hours: 48)),
     );
+
     await save([...loans, loan]);
   }
 
-  bool isOnLoan(String itemId) => loans.any((loan) => loan.itemId == itemId);
+  bool isOnLoan(String itemId) =>
+      loans.any((loan) => loan.itemId == itemId);
 
   Future<void> returnLoan(Loan loan) async {
     if (saving) return;
-    await save(loans.where((entry) => entry.itemId != loan.itemId).toList());
+
+    await save(
+      loans.where((entry) => entry.itemId != loan.itemId).toList(),
+    );
   }
 
   Widget buildCatalogue() {
@@ -133,22 +142,22 @@ class _LoanDeskState extends State<LoanDesk> {
     final entries = equipment.entries.toList();
 
     return ListView.builder(
-      padding: EdgeInsets.all(12),
+      padding: const EdgeInsets.all(12),
       itemCount: entries.length,
       itemBuilder: (context, index) {
         var item = entries[index];
+
         return Card(
           child: ListTile(
             title: Text(item.value),
-
             subtitle: Text(
               '${item.key} · ${isOnLoan(item.key) ? 'On loan' : 'Available'}',
             ),
-
             trailing: TextButton(
-              onPressed: saving || jsonLoadSave == null || isOnLoan(item.key)
-                  ? null
-                  : () => borrow(item.key),
+              onPressed:
+                  saving || jsonLoadSave == null || isOnLoan(item.key)
+                      ? null
+                      : () => borrow(item.key),
               child: const Text('Borrow'),
             ),
           ),
@@ -158,18 +167,24 @@ class _LoanDeskState extends State<LoanDesk> {
   }
 
   Widget buildLoans() {
-    // Convert the map entries to a list once before building
+    if (loans.isEmpty) {
+      return const Center(
+        child: Text('No active loans'),
+      );
+    }
 
-    if (loans.isEmpty) return const Center(child: Text('No active loans'));
     return ListView.builder(
       itemCount: loans.length,
       padding: const EdgeInsets.all(12),
       itemBuilder: (context, index) {
         var loan = loans[index];
+
         return Card(
           child: ListTile(
             title: Text(equipment[loan.itemId] ?? loan.itemId),
-            subtitle: Text('Due ${formatDueTime(loan.dueDateTime)}'),
+            subtitle: Text(
+              'Due ${formatDueTime(loan.dueDateTime)}',
+            ),
             trailing: TextButton(
               onPressed: saving ? null : () => returnLoan(loan),
               child: const Text('Return'),
@@ -180,24 +195,57 @@ class _LoanDeskState extends State<LoanDesk> {
     );
   }
 
+  void selectScreen(int index) {
+    setState(() {
+      screen = index;
+    });
+
+    Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final title = screen == 0 ? 'Catalogue' : 'Loans';
-    return Scaffold(
-      appBar: AppBar(title: Text('$title · Version 1')),
-      body: screen == 0 ? buildCatalogue() : buildLoans(),
+    final title = screen == 0 ? 'Catalogue' : 'Active Loans';
 
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: screen,
-        onDestinationSelected: (value) => setState(() => screen = value),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.inventory_2),
-            label: 'Catalogue',
-          ),
-          NavigationDestination(icon: Icon(Icons.schedule), label: 'Loans'),
-        ],
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        backgroundColor: Colors.blue,
+        foregroundColor: Colors.white,
       ),
+      drawer: Drawer(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            const DrawerHeader(
+              decoration: BoxDecoration(
+                color: Colors.blue,
+              ),
+              child: Text(
+                'LoanApp',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.inventory_2),
+              title: const Text('Catalogue'),
+              selected: screen == 0,
+              onTap: () => selectScreen(0),
+            ),
+            ListTile(
+              leading: const Icon(Icons.schedule),
+              title: const Text('Active Loans'),
+              selected: screen == 1,
+              onTap: () => selectScreen(1),
+            ),
+          ],
+        ),
+      ),
+      body: screen == 0 ? buildCatalogue() : buildLoans(),
     );
   }
 
@@ -205,6 +253,7 @@ class _LoanDeskState extends State<LoanDesk> {
     final formats = MaterialLocalizations.of(context);
     final date = formats.formatMediumDate(dt);
     final time = formats.formatTimeOfDay(TimeOfDay.fromDateTime(dt));
+
     return '$date at $time';
   }
 }
