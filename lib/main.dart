@@ -77,7 +77,7 @@ class LoanDesk extends StatefulWidget {
 
 class _LoanDeskState extends State<LoanDesk> {
   //switch to generate 200 entries for profiling and testing
-  var largeCatalogue = true;
+  var largeCatalogue = false;
 
   int screen = 0;
   JSONLoadSave? jsonLoadSave;
@@ -171,34 +171,79 @@ class _LoanDeskState extends State<LoanDesk> {
     );
   }
 
-  Widget buildCatalogue() {
-    // Convert the map entries to a list once before building
-    final entries = equipment.entries.toList();
+ Widget buildCatalogue() {
+  final entries = equipment.entries.toList();
+  final colours = Theme.of(context).colorScheme;
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(12),
-      itemCount: entries.length,
-      itemBuilder: (context, index) {
-        var item = entries[index];
+  const icons = {
+    'ACM-01': Icons.photo_camera,
+    'TRI-01': Icons.settings_input_antenna,
+    'MIC-01': Icons.mic,
+    'LPT-01': Icons.laptop,
+    'AUD-01': Icons.graphic_eq,
+    'GIM-01': Icons.videocam,
+  };
 
-        return Card(
-          child: ListTile(
-            title: Text(item.value),
-            subtitle: Text(
-              '${item.key} · ${isOnLoan(item.key) ? 'On loan' : 'Available'}',
-            ),
-            trailing: TextButton(
-              onPressed:
-                  saving || jsonLoadSave == null || isOnLoan(item.key)
-                      ? null
-                      : () => borrow(item.key),
-              child: const Text('Borrow'),
+  return ListView.builder(
+    padding: const EdgeInsets.all(16),
+    itemCount: entries.length,
+    itemBuilder: (context, index) {
+      final item = entries[index];
+      final onLoan = isOnLoan(item.key);
+
+      final availableColour = widget.darkMode
+          ? Colors.green.shade200
+          : Colors.green.shade800;
+
+      final statusColour = onLoan
+          ? colours.error
+          : availableColour;
+
+      return Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        child: ListTile(
+          contentPadding: const EdgeInsets.all(12),
+          isThreeLine: true,
+
+          leading: CircleAvatar(
+            backgroundColor: colours.primaryContainer,
+            foregroundColor: colours.onPrimaryContainer,
+            child: Icon(icons[item.key] ?? Icons.inventory_2),
+          ),
+
+          title: Text(
+            item.value,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
             ),
           ),
-        );
-      },
-    );
-  }
+
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(item.key),
+
+              Text(
+                onLoan ? '● On loan' : '● Available',
+                style: TextStyle(
+                  color: statusColour,
+                ),
+              ),
+            ],
+          ),
+
+          trailing: FilledButton(
+            onPressed: saving || jsonLoadSave == null || onLoan
+                ? null
+                : () => borrow(item.key),
+            child: const Text('Borrow'),
+          ),
+        ),
+      );
+    },
+  );
+}
 
   Widget buildLoans() {
     if (loans.isEmpty) {
@@ -243,32 +288,41 @@ class _LoanDeskState extends State<LoanDesk> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(title),
-        backgroundColor: widget.darkMode
-            ? Colors.blueGrey.shade900
-            : Colors.blue.shade800,
-        foregroundColor: Colors.white,
-      ),
-      drawer: Drawer(
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            DrawerHeader(
-              decoration: BoxDecoration(
-                color: widget.darkMode
-                    ? Colors.blueGrey.shade900
-                    : Colors.blue.shade800,
-              ),
-              child: const Text(
-                'LoanApp',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+  title: Text(title),
 
+  backgroundColor: widget.darkMode
+      ? Colors.blueGrey.shade900
+      : Colors.blue.shade800,
+
+  foregroundColor: Colors.white,
+
+  actions: [
+    if (screen == 0)
+      Padding(
+        padding: const EdgeInsets.only(right: 16),
+        child: Text('${equipment.length} items'),
+      ),
+  ],
+),
+drawer: Drawer(
+  child: ListView(
+    padding: EdgeInsets.zero,
+    children: [
+      DrawerHeader(
+        decoration: BoxDecoration(
+          color: widget.darkMode
+              ? Colors.blueGrey.shade900
+              : Colors.blue.shade800,
+        ),
+        child: const Text(
+          'LoanApp',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
             ListTile(
               leading: const Icon(Icons.inventory_2),
               title: const Text('Catalogue'),
