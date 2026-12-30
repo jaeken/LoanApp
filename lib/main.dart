@@ -2,6 +2,8 @@ import 'package:equipment_loan_v1_starter_app/json_functions/json_load_save.dart
 import 'package:equipment_loan_v1_starter_app/model/loan.dart';
 import 'package:equipment_loan_v1_starter_app/model/user.dart';
 import 'package:equipment_loan_v1_starter_app/screens/add_user_screen.dart';
+import 'package:equipment_loan_v1_starter_app/screens/new_loan_screen.dart';
+import 'package:equipment_loan_v1_starter_app/loan_rules.dart';
 import 'package:flutter/material.dart';
 
 var equipment = <String, String>{
@@ -152,16 +154,69 @@ class _LoanDeskState extends State<LoanDesk> {
     }
   }
 
-  Future<void> borrow(String itemId) async {
-    // if (saving || isOnLoan(itemId)) return;
-    final borrowedDateTime = DateTime.now();
+  Future<void> borrow(String itemId, {Loan? existing}) async {
+    if (saving ||
+        loadingUsers ||
+        savingUser ||
+        userLoadFailed ||
+        jsonLoadSave == null) {
+      return;
+    }
+    if (existing == null && isOnLoan(itemId)) return;
+    if (users.isEmpty) {
+      await addUser();
+      if (!mounted || users.isEmpty) return;
+    }
 
+    if (existing == null &&
+        loans.any((loan) => findBorrower(users, loan.userId) == null)) {
+      setState(() => screen = 1);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Assign or return the unlinked loans before borrowing.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final userId = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => NewLoanScreen(
+          itemId: itemId,
+          itemName: equipment[itemId] ?? itemId,
+          users: users,
+          loans: loans,
+          existing: existing,
+        ),
+      ),
+    );
+    if (!mounted || userId == null || saving) return;
+
+    // Check again before saving, even though the form also checks the limit.
+    final error = loanError(loans, users, itemId, userId, existing: existing);
+    if (error != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+
+    if (existing != null) {
+      final updated = [...loans];
+      updated[loans.indexOf(existing)] = existing.assignTo(userId);
+      await save(updated);
+      return;
+    }
+
+    final now = DateTime.now();
     final loan = Loan(
       itemId: itemId,
-      borrowedDateTime: borrowedDateTime,
-      dueDateTime: borrowedDateTime.add(const Duration(hours: 48)),
+      userId: userId,
+      borrowedDateTime: now,
+      dueDateTime: now.add(const Duration(hours: 48)),
     );
-
     await save([...loans, loan]);
   }
 
@@ -170,7 +225,7 @@ class _LoanDeskState extends State<LoanDesk> {
   Future<void> returnLoan(Loan loan) async {
     if (saving) return;
 
-    await save(loans.where((entry) => entry.itemId != loan.itemId).toList());
+    await save(loans.where((entry) => entry.loanId != loan.loanId).toList());
   }
 
   Widget buildCatalogue() {
@@ -230,7 +285,13 @@ class _LoanDeskState extends State<LoanDesk> {
             ),
 
             trailing: FilledButton(
-              onPressed: saving || jsonLoadSave == null || onLoan
+              onPressed:
+                  saving ||
+                      loadingUsers ||
+                      savingUser ||
+                      userLoadFailed ||
+                      jsonLoadSave == null ||
+                      onLoan
                   ? null
                   : () => borrow(item.key),
               child: const Text('Borrow'),
@@ -242,23 +303,65 @@ class _LoanDeskState extends State<LoanDesk> {
   }
 
   Widget buildLoans() {
-    if (loans.isEmpty) {
-      return const Center(child: Text('No active loans'));
+    if (loadingUsers) return const Center(child: CircularProgressIndicator());
+    if (userLoadFailed) {
+      return const Center(
+        child: Text('Could not load loans or users. Restart to retry.'),
+      );
     }
+    if (loans.isEmpty) return const Center(child: Text('No active loans'));
 
     return ListView.builder(
       itemCount: loans.length,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       itemBuilder: (context, index) {
-        var loan = loans[index];
+        final loan = loans[index];
+        final name = equipment[loan.itemId] ?? loan.itemId;
+        final user = findBorrower(users, loan.userId);
+        final overdue = loan.dueDateTime.isBefore(DateTime.now());
 
         return Card(
-          child: ListTile(
-            title: Text(equipment[loan.itemId] ?? loan.itemId),
-            subtitle: Text('Due ${formatDueTime(loan.dueDateTime)}'),
-            trailing: TextButton(
-              onPressed: saving ? null : () => returnLoan(loan),
-              child: const Text('Return'),
+          margin: const EdgeInsets.only(bottom: 12),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: Theme.of(context).textTheme.titleLarge),
+                Text(loan.itemId),
+                const SizedBox(height: 12),
+                Text(
+                  user == null
+                      ? 'No linked borrower'
+                      : 'Borrower: ${user.name} (${user.id})',
+                ),
+                Text('Borrowed: ${formatDueTime(loan.borrowedDateTime)}'),
+                Text('Due: ${formatDueTime(loan.dueDateTime)}'),
+                if (overdue)
+                  Text(
+                    'Overdue',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    if (user == null)
+                      OutlinedButton(
+                        onPressed: saving || savingUser
+                            ? null
+                            : () => borrow(loan.itemId, existing: loan),
+                        child: const Text('Assign borrower'),
+                      ),
+                    FilledButton(
+                      onPressed: saving ? null : () => returnLoan(loan),
+                      child: Text('Return', semanticsLabel: 'Return $name'),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         );
@@ -343,7 +446,10 @@ class _LoanDeskState extends State<LoanDesk> {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
 
-            subtitle: Text('${user.role} · ${user.id}'),
+            isThreeLine: true,
+            subtitle: Text(
+              '${user.role} · ${user.id}\n${loanCount(loans, user.id)} of $loanLimit active loans',
+            ),
           ),
         );
       },
