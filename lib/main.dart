@@ -1,4 +1,4 @@
-import 'package:equipment_loan_v1_starter_app/json_functions/json_load_save.dart';
+import 'package:equipment_loan_v1_starter_app/data/loan_store.dart';
 import 'package:equipment_loan_v1_starter_app/model/loan.dart';
 import 'package:equipment_loan_v1_starter_app/model/user.dart';
 import 'package:equipment_loan_v1_starter_app/screens/add_user_screen.dart';
@@ -81,13 +81,12 @@ class _LoanDeskState extends State<LoanDesk> {
   var largeCatalogue = false;
 
   int screen = 0;
-  JSONLoadSave? jsonLoadSave;
+  LoanStore? loanStore;
   bool saving = false;
   List<Loan> loans = [];
   List<User> users = [];
-  bool loadingUsers = true;
   bool savingUser = false;
-  bool userLoadFailed = false;
+  bool loadFailed = false;
 
   @override
   void initState() {
@@ -103,34 +102,34 @@ class _LoanDeskState extends State<LoanDesk> {
 
   Future<void> load() async {
     try {
-      final openedJSON = await JSONLoadSave.open();
-      final savedLoans = await openedJSON.read();
+      final store = await LoanStore.open();
+      final savedLoans = store.read();
+      final savedUsers = store.readUsers();
 
       if (!mounted) return;
 
       setState(() {
-        jsonLoadSave = openedJSON;
+        loanStore = store;
+        users = savedUsers;
         loans = savedLoans;
       });
-      await loadUsers(openedJSON);
     } catch (e) {
-      debugPrint('Error loading loans: $e');
+      debugPrint('Error loading loans and users: $e');
 
       if (!mounted) return;
       setState(() {
-        loadingUsers = false;
-        userLoadFailed = true;
+        loadFailed = true;
       });
     }
   }
 
   Future<void> save(List<Loan> updated) async {
-    if (jsonLoadSave == null || saving) return;
+    if (loanStore == null || saving) return;
 
     setState(() => saving = true);
 
     try {
-      await jsonLoadSave!.write(updated);
+      await loanStore!.write(updated);
 
       if (!mounted) return;
 
@@ -155,11 +154,7 @@ class _LoanDeskState extends State<LoanDesk> {
   }
 
   Future<void> borrow(String itemId, {Loan? existing}) async {
-    if (saving ||
-        loadingUsers ||
-        savingUser ||
-        userLoadFailed ||
-        jsonLoadSave == null) {
+    if (saving || savingUser || loanStore == null) {
       return;
     }
     if (existing == null && isOnLoan(itemId)) return;
@@ -228,6 +223,30 @@ class _LoanDeskState extends State<LoanDesk> {
     await save(loans.where((entry) => entry.loanId != loan.loanId).toList());
   }
 
+  Widget buildBody() {
+    if (loadFailed) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Could not load loans and users.'),
+            TextButton(
+              onPressed: () {
+                setState(() => loadFailed = false);
+                load();
+              },
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (loanStore == null) return const Center(child: Text('Loading...'));
+    if (screen == 0) return buildCatalogue();
+    if (screen == 1) return buildLoans();
+    return buildUsers();
+  }
+
   Widget buildCatalogue() {
     final entries = equipment.entries.toList();
     final colours = Theme.of(context).colorScheme;
@@ -285,13 +304,7 @@ class _LoanDeskState extends State<LoanDesk> {
             ),
 
             trailing: FilledButton(
-              onPressed:
-                  saving ||
-                      loadingUsers ||
-                      savingUser ||
-                      userLoadFailed ||
-                      jsonLoadSave == null ||
-                      onLoan
+              onPressed: saving || savingUser || loanStore == null || onLoan
                   ? null
                   : () => borrow(item.key),
               child: const Text('Borrow'),
@@ -303,12 +316,6 @@ class _LoanDeskState extends State<LoanDesk> {
   }
 
   Widget buildLoans() {
-    if (loadingUsers) return const Center(child: CircularProgressIndicator());
-    if (userLoadFailed) {
-      return const Center(
-        child: Text('Could not load loans or users. Restart to retry.'),
-      );
-    }
     if (loans.isEmpty) return const Center(child: Text('No active loans'));
 
     return ListView.builder(
@@ -369,26 +376,9 @@ class _LoanDeskState extends State<LoanDesk> {
     );
   }
 
-  Future<void> loadUsers(JSONLoadSave store) async {
-    try {
-      final savedUsers = await store.readUsers();
-      if (!mounted) return;
-      setState(() {
-        users = savedUsers;
-        loadingUsers = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        loadingUsers = false;
-        userLoadFailed = true;
-      });
-    }
-  }
-
   Future<void> addUser() async {
-    final store = jsonLoadSave;
-    if (store == null || loadingUsers || userLoadFailed || savingUser) return;
+    final store = loanStore;
+    if (store == null || savingUser) return;
 
     final user = await Navigator.push<User>(
       context,
@@ -414,12 +404,6 @@ class _LoanDeskState extends State<LoanDesk> {
   }
 
   Widget buildUsers() {
-    if (loadingUsers) return const Center(child: CircularProgressIndicator());
-    if (userLoadFailed) {
-      return const Center(
-        child: Text('Could not load users. Restart to retry.'),
-      );
-    }
     if (users.isEmpty) {
       return const Center(child: Text('No users registered'));
     }
@@ -485,7 +469,7 @@ class _LoanDeskState extends State<LoanDesk> {
               padding: const EdgeInsets.only(right: 16),
               child: Text('${equipment.length} items'),
             ),
-          if (screen == 2 && !loadingUsers && !userLoadFailed)
+          if (screen == 2 && loanStore != null)
             Padding(
               padding: const EdgeInsets.only(right: 16),
               child: Text(
@@ -546,12 +530,8 @@ class _LoanDeskState extends State<LoanDesk> {
           ],
         ),
       ),
-      body: screen == 0
-          ? buildCatalogue()
-          : screen == 1
-          ? buildLoans()
-          : buildUsers(),
-      floatingActionButton: screen == 2 && !loadingUsers && !userLoadFailed
+      body: buildBody(),
+      floatingActionButton: screen == 2 && loanStore != null
           ? FloatingActionButton.extended(
               onPressed: savingUser ? null : addUser,
               icon: const Icon(Icons.add),

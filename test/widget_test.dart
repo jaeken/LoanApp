@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:equipment_loan_v1_starter_app/json_functions/json_load_save.dart';
+import 'package:equipment_loan_v1_starter_app/data/loan_store.dart';
 import 'package:equipment_loan_v1_starter_app/main.dart';
 import 'package:equipment_loan_v1_starter_app/model/user.dart';
 import 'package:equipment_loan_v1_starter_app/screens/add_user_screen.dart';
@@ -17,7 +17,6 @@ void main() {
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Users'));
-    // Wait for the drawer animation only. The loading spinner can keep moving.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
@@ -87,12 +86,16 @@ void main() {
       final file = File('${directory.path}/loans_v1.json');
       const original = '{"version":1,"activeLoans":[]}';
       await file.writeAsString(original);
-      final store = JSONLoadSave(file);
-      expect(await store.readUsers(), isEmpty);
+      final store = await LoanStore.open(directory: directory);
+      addTearDown(store.close);
+      expect(store.readUsers(), isEmpty);
       await store.writeUsers([student]);
       const lecturer = User(id: 'L201', name: 'Mark Vella', role: 'Lecturer');
       await store.writeUsers([student, lecturer]);
-      final saved = await JSONLoadSave(file).readUsers();
+      await store.close();
+      final reopened = await LoanStore.open(directory: directory);
+      addTearDown(reopened.close);
+      final saved = reopened.readUsers();
       expect(saved.map((u) => u.id), ['S101', 'L201']);
       expect(saved.last.role, 'Lecturer');
       expect(await file.readAsString(), original);

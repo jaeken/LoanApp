@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:equipment_loan_v1_starter_app/json_functions/json_load_save.dart';
+import 'package:equipment_loan_v1_starter_app/data/loan_store.dart';
 import 'package:equipment_loan_v1_starter_app/loan_rules.dart';
 import 'package:equipment_loan_v1_starter_app/model/loan.dart';
 import 'package:equipment_loan_v1_starter_app/model/user.dart';
@@ -56,8 +56,9 @@ void main() {
         '"borrowedDateTime":"2026-01-01 09:00:00.000",'
         '"dueDateTime":"2026-01-03 09:00:00.000"}]}',
       );
-      final store = JSONLoadSave(file);
-      final old = (await store.read()).single;
+      final store = await LoanStore.open(directory: directory);
+      addTearDown(store.close);
+      final old = store.read().single;
       expect(old.userId, isNull);
       expect(loanError([old], users, 'TRI-01', 'S101'), contains('assign'));
       expect(
@@ -70,7 +71,10 @@ void main() {
         contains('2 active'),
       );
       await store.write([old.assignTo('S101'), example('TRI-01', 3)]);
-      final saved = await JSONLoadSave(file).read();
+      await store.close();
+      final reopened = await LoanStore.open(directory: directory);
+      addTearDown(reopened.close);
+      final saved = reopened.read();
       expect(saved.first.userId, 'S101');
       expect(saved.first.loanId, old.loanId);
       expect(saved.first.borrowedDateTime, old.borrowedDateTime);

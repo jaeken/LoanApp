@@ -7,6 +7,7 @@ class Loan {
   final String itemId;
   // Only records saved before borrower selection can have no user ID.
   final String? userId;
+  final String? photoPath;
   final DateTime borrowedDateTime;
   final DateTime dueDateTime;
 
@@ -16,6 +17,7 @@ class Loan {
     required this.borrowedDateTime,
     required this.dueDateTime,
     required this.itemId,
+    this.photoPath,
   });
 
   Loan({
@@ -23,6 +25,7 @@ class Loan {
     required this.borrowedDateTime,
     required this.dueDateTime,
     required this.itemId,
+    this.photoPath,
   }) : loanId = _uuid.v4();
 
   Loan assignTo(String id) {
@@ -30,6 +33,7 @@ class Loan {
       loanId: loanId,
       userId: id,
       itemId: itemId,
+      photoPath: photoPath,
       borrowedDateTime: borrowedDateTime,
       dueDateTime: dueDateTime,
     );
@@ -39,6 +43,7 @@ class Loan {
     loanId: json['loanId'] as String,
     itemId: json['itemId'] as String,
     userId: json['userId'] as String?,
+    photoPath: json['photoPath'] as String?,
     borrowedDateTime: DateTime.parse(json['borrowedDateTime'] as String),
     dueDateTime: DateTime.parse(json['dueDateTime'] as String),
   );
@@ -47,6 +52,7 @@ class Loan {
     'loanId': loanId,
     'itemId': itemId,
     'userId': userId,
+    'photoPath': photoPath,
     'borrowedDateTime': borrowedDateTime.toString(),
     'dueDateTime': dueDateTime.toString(),
   };
