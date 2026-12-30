@@ -1,5 +1,7 @@
 import 'package:equipment_loan_v1_starter_app/json_functions/json_load_save.dart';
 import 'package:equipment_loan_v1_starter_app/model/loan.dart';
+import 'package:equipment_loan_v1_starter_app/model/user.dart';
+import 'package:equipment_loan_v1_starter_app/screens/add_user_screen.dart';
 import 'package:flutter/material.dart';
 
 var equipment = <String, String>{
@@ -51,10 +53,7 @@ class _MainAppState extends State<MainApp> {
 
       themeMode: darkMode ? ThemeMode.dark : ThemeMode.light,
 
-      home: LoanDesk(
-        darkMode: darkMode,
-        changeTheme: changeTheme,
-      ),
+      home: LoanDesk(darkMode: darkMode, changeTheme: changeTheme),
     );
   }
 }
@@ -83,6 +82,10 @@ class _LoanDeskState extends State<LoanDesk> {
   JSONLoadSave? jsonLoadSave;
   bool saving = false;
   List<Loan> loans = [];
+  List<User> users = [];
+  bool loadingUsers = true;
+  bool savingUser = false;
+  bool userLoadFailed = false;
 
   @override
   void initState() {
@@ -107,11 +110,15 @@ class _LoanDeskState extends State<LoanDesk> {
         jsonLoadSave = openedJSON;
         loans = savedLoans;
       });
+      await loadUsers(openedJSON);
     } catch (e) {
       debugPrint('Error loading loans: $e');
 
       if (!mounted) return;
-      //setState(() => loadError = 'Could not open saved loans.');
+      setState(() {
+        loadingUsers = false;
+        userLoadFailed = true;
+      });
     }
   }
 
@@ -136,9 +143,7 @@ class _LoanDeskState extends State<LoanDesk> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not save the change. Try again.'),
-        ),
+        const SnackBar(content: Text('Could not save the change. Try again.')),
       );
     } finally {
       if (mounted) {
@@ -160,96 +165,85 @@ class _LoanDeskState extends State<LoanDesk> {
     await save([...loans, loan]);
   }
 
-  bool isOnLoan(String itemId) =>
-      loans.any((loan) => loan.itemId == itemId);
+  bool isOnLoan(String itemId) => loans.any((loan) => loan.itemId == itemId);
 
   Future<void> returnLoan(Loan loan) async {
     if (saving) return;
 
-    await save(
-      loans.where((entry) => entry.itemId != loan.itemId).toList(),
+    await save(loans.where((entry) => entry.itemId != loan.itemId).toList());
+  }
+
+  Widget buildCatalogue() {
+    final entries = equipment.entries.toList();
+    final colours = Theme.of(context).colorScheme;
+
+    const icons = {
+      'ACM-01': Icons.photo_camera,
+      'TRI-01': Icons.settings_input_antenna,
+      'MIC-01': Icons.mic,
+      'LPT-01': Icons.laptop,
+      'AUD-01': Icons.graphic_eq,
+      'GIM-01': Icons.videocam,
+    };
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: entries.length,
+      itemBuilder: (context, index) {
+        final item = entries[index];
+        final onLoan = isOnLoan(item.key);
+
+        final availableColour = widget.darkMode
+            ? Colors.green.shade200
+            : Colors.green.shade800;
+
+        final statusColour = onLoan ? colours.error : availableColour;
+
+        return Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          child: ListTile(
+            contentPadding: const EdgeInsets.all(12),
+            isThreeLine: true,
+
+            leading: CircleAvatar(
+              backgroundColor: colours.primaryContainer,
+              foregroundColor: colours.onPrimaryContainer,
+              child: Icon(icons[item.key] ?? Icons.inventory_2),
+            ),
+
+            title: Text(
+              item.value,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(item.key),
+
+                Text(
+                  onLoan ? '● On loan' : '● Available',
+                  style: TextStyle(color: statusColour),
+                ),
+              ],
+            ),
+
+            trailing: FilledButton(
+              onPressed: saving || jsonLoadSave == null || onLoan
+                  ? null
+                  : () => borrow(item.key),
+              child: const Text('Borrow'),
+            ),
+          ),
+        );
+      },
     );
   }
 
- Widget buildCatalogue() {
-  final entries = equipment.entries.toList();
-  final colours = Theme.of(context).colorScheme;
-
-  const icons = {
-    'ACM-01': Icons.photo_camera,
-    'TRI-01': Icons.settings_input_antenna,
-    'MIC-01': Icons.mic,
-    'LPT-01': Icons.laptop,
-    'AUD-01': Icons.graphic_eq,
-    'GIM-01': Icons.videocam,
-  };
-
-  return ListView.builder(
-    padding: const EdgeInsets.all(16),
-    itemCount: entries.length,
-    itemBuilder: (context, index) {
-      final item = entries[index];
-      final onLoan = isOnLoan(item.key);
-
-      final availableColour = widget.darkMode
-          ? Colors.green.shade200
-          : Colors.green.shade800;
-
-      final statusColour = onLoan
-          ? colours.error
-          : availableColour;
-
-      return Card(
-        margin: const EdgeInsets.only(bottom: 12),
-        child: ListTile(
-          contentPadding: const EdgeInsets.all(12),
-          isThreeLine: true,
-
-          leading: CircleAvatar(
-            backgroundColor: colours.primaryContainer,
-            foregroundColor: colours.onPrimaryContainer,
-            child: Icon(icons[item.key] ?? Icons.inventory_2),
-          ),
-
-          title: Text(
-            item.value,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(item.key),
-
-              Text(
-                onLoan ? '● On loan' : '● Available',
-                style: TextStyle(
-                  color: statusColour,
-                ),
-              ),
-            ],
-          ),
-
-          trailing: FilledButton(
-            onPressed: saving || jsonLoadSave == null || onLoan
-                ? null
-                : () => borrow(item.key),
-            child: const Text('Borrow'),
-          ),
-        ),
-      );
-    },
-  );
-}
-
   Widget buildLoans() {
     if (loans.isEmpty) {
-      return const Center(
-        child: Text('No active loans'),
-      );
+      return const Center(child: Text('No active loans'));
     }
 
     return ListView.builder(
@@ -261,13 +255,95 @@ class _LoanDeskState extends State<LoanDesk> {
         return Card(
           child: ListTile(
             title: Text(equipment[loan.itemId] ?? loan.itemId),
-            subtitle: Text(
-              'Due ${formatDueTime(loan.dueDateTime)}',
-            ),
+            subtitle: Text('Due ${formatDueTime(loan.dueDateTime)}'),
             trailing: TextButton(
               onPressed: saving ? null : () => returnLoan(loan),
               child: const Text('Return'),
             ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> loadUsers(JSONLoadSave store) async {
+    try {
+      final savedUsers = await store.readUsers();
+      if (!mounted) return;
+      setState(() {
+        users = savedUsers;
+        loadingUsers = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loadingUsers = false;
+        userLoadFailed = true;
+      });
+    }
+  }
+
+  Future<void> addUser() async {
+    final store = jsonLoadSave;
+    if (store == null || loadingUsers || userLoadFailed || savingUser) return;
+
+    final user = await Navigator.push<User>(
+      context,
+      MaterialPageRoute(builder: (context) => AddUserScreen(users: users)),
+    );
+    // Back and Cancel return null.
+    if (!mounted || user == null) return;
+
+    final updated = [...users, user];
+    setState(() => savingUser = true);
+    try {
+      await store.writeUsers(updated);
+      if (!mounted) return;
+      setState(() => users = updated);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save this user. Try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => savingUser = false);
+    }
+  }
+
+  Widget buildUsers() {
+    if (loadingUsers) return const Center(child: CircularProgressIndicator());
+    if (userLoadFailed) {
+      return const Center(
+        child: Text('Could not load users. Restart to retry.'),
+      );
+    }
+    if (users.isEmpty) {
+      return const Center(child: Text('No users registered'));
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+      itemCount: users.length,
+      itemBuilder: (context, index) {
+        final user = users[index];
+
+        return Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          child: ListTile(
+            leading: CircleAvatar(
+              child: Text(
+                user.name.isEmpty
+                    ? '?'
+                    : user.name.characters.first.toUpperCase(),
+              ),
+            ),
+
+            title: Text(
+              user.name,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+
+            subtitle: Text('${user.role} · ${user.id}'),
           ),
         );
       },
@@ -284,45 +360,53 @@ class _LoanDeskState extends State<LoanDesk> {
 
   @override
   Widget build(BuildContext context) {
-    final title = screen == 0 ? 'Catalogue' : 'Active Loans';
+    const titles = ['Catalogue', 'Active Loans', 'Users'];
+    final title = titles[screen];
 
     return Scaffold(
       appBar: AppBar(
-  title: Text(title),
+        title: Text(title),
 
-  backgroundColor: widget.darkMode
-      ? Colors.blueGrey.shade900
-      : Colors.blue.shade800,
+        backgroundColor: widget.darkMode
+            ? Colors.blueGrey.shade900
+            : Colors.blue.shade800,
 
-  foregroundColor: Colors.white,
+        foregroundColor: Colors.white,
 
-  actions: [
-    if (screen == 0)
-      Padding(
-        padding: const EdgeInsets.only(right: 16),
-        child: Text('${equipment.length} items'),
+        actions: [
+          if (screen == 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Text('${equipment.length} items'),
+            ),
+          if (screen == 2 && !loadingUsers && !userLoadFailed)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Text(
+                users.length == 1 ? '1 user' : '${users.length} users',
+              ),
+            ),
+        ],
       ),
-  ],
-),
-drawer: Drawer(
-  child: ListView(
-    padding: EdgeInsets.zero,
-    children: [
-      DrawerHeader(
-        decoration: BoxDecoration(
-          color: widget.darkMode
-              ? Colors.blueGrey.shade900
-              : Colors.blue.shade800,
-        ),
-        child: const Text(
-          'LoanApp',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
+      drawer: Drawer(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            DrawerHeader(
+              decoration: BoxDecoration(
+                color: widget.darkMode
+                    ? Colors.blueGrey.shade900
+                    : Colors.blue.shade800,
+              ),
+              child: const Text(
+                'LoanApp',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
             ListTile(
               leading: const Icon(Icons.inventory_2),
               title: const Text('Catalogue'),
@@ -337,6 +421,12 @@ drawer: Drawer(
               onTap: () => selectScreen(1),
             ),
 
+            ListTile(
+              leading: const Icon(Icons.people),
+              title: const Text('Users'),
+              selected: screen == 2,
+              onTap: () => selectScreen(2),
+            ),
             const Divider(),
 
             SwitchListTile(
@@ -350,7 +440,18 @@ drawer: Drawer(
           ],
         ),
       ),
-      body: screen == 0 ? buildCatalogue() : buildLoans(),
+      body: screen == 0
+          ? buildCatalogue()
+          : screen == 1
+          ? buildLoans()
+          : buildUsers(),
+      floatingActionButton: screen == 2 && !loadingUsers && !userLoadFailed
+          ? FloatingActionButton.extended(
+              onPressed: savingUser ? null : addUser,
+              icon: const Icon(Icons.add),
+              label: Text(savingUser ? 'Saving...' : 'Add User'),
+            )
+          : null,
     );
   }
 

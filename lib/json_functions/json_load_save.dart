@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:equipment_loan_v1_starter_app/model/loan.dart';
+import 'package:equipment_loan_v1_starter_app/model/user.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -36,5 +37,22 @@ class JSONLoadSave {
       flush: true,
     );
     await temporary.rename(file.path);
+  }
+
+  // Keep the original loan file unchanged when a new user is added.
+  File get usersFile => File('${file.parent.path}/loan_app_users.json');
+
+  Future<List<User>> readUsers() async {
+    if (!await usersFile.exists()) return [];
+    final data = jsonDecode(await usersFile.readAsString()) as List<dynamic>;
+    return data
+        .map((entry) => User.fromJson(entry as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> writeUsers(List<User> users) async {
+    final temporary = File('${usersFile.path}.tmp');
+    await temporary.writeAsString(jsonEncode(users), flush: true);
+    await temporary.rename(usersFile.path);
   }
 }
