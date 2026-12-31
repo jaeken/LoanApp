@@ -7,6 +7,8 @@ import 'package:equipment_loan_v1_starter_app/screens/new_loan_screen.dart';
 import 'package:equipment_loan_v1_starter_app/loan_rules.dart';
 import 'package:flutter/material.dart';
 
+import 'loan_reminders.dart';
+
 var equipment = <String, String>{
   'ACM-01': 'Action Camera',
   'TRI-01': 'Travel tripod',
@@ -42,6 +44,7 @@ class _MainAppState extends State<MainApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'LoanApp',
+
       debugShowCheckedModeBanner: false,
 
       theme: ThemeData(
@@ -95,6 +98,14 @@ class _LoanDeskState extends State<LoanDesk> {
 
   bool loadFailed = false;
 
+  late final reminders = LoanReminders(message);
+
+  void message(String text) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -106,6 +117,13 @@ class _LoanDeskState extends State<LoanDesk> {
         for (var i = 1; i <= 200; i++) 'KIT-$i': 'Media kit $i',
       });
     }
+  }
+
+  @override
+  void dispose() {
+    reminders.dispose();
+
+    super.dispose();
   }
 
   Future<void> load() async {
@@ -134,7 +152,7 @@ class _LoanDeskState extends State<LoanDesk> {
     }
   }
 
-  Future<void> save(List<Loan> updated) async {
+  Future<void> save(List<Loan> updated, {Loan? added, Loan? returned}) async {
     if (loanStore == null || saving) return;
 
     setState(() {
@@ -150,15 +168,28 @@ class _LoanDeskState extends State<LoanDesk> {
         loans = updated;
       });
 
-      debugPrint('Successfully saved ${loans.length} loans');
+      try {
+        if (added != null) {
+          await reminders.schedule(
+            added,
+            equipment[added.itemId] ?? added.itemId,
+          );
+        } else if (returned != null) {
+          await reminders.cancel(returned);
+        }
+      } catch (e) {
+        debugPrint('Reminder error: $e');
+
+        message(
+          added != null
+              ? 'Loan saved, but the reminder could not be scheduled.'
+              : 'Item returned, but the reminder could not be cancelled.',
+        );
+      }
     } catch (e) {
       debugPrint('Error saving loans: $e');
 
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save the change. Try again.')),
-      );
+      message('Could not save the change. Try again.');
     } finally {
       if (mounted) {
         setState(() {
@@ -189,19 +220,14 @@ class _LoanDeskState extends State<LoanDesk> {
         screen = 1;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Assign or return the unlinked loans before borrowing.',
-          ),
-        ),
-      );
+      message('Assign or return the unlinked loans before borrowing.');
 
       return;
     }
 
     final selection = await Navigator.push<LoanSelection>(
       context,
+
       MaterialPageRoute(
         builder: (context) => NewLoanScreen(
           itemId: itemId,
@@ -220,8 +246,7 @@ class _LoanDeskState extends State<LoanDesk> {
     final error = loanError(loans, users, itemId, userId, existing: existing);
 
     if (error != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+      message(error);
 
       return;
     }
@@ -240,13 +265,17 @@ class _LoanDeskState extends State<LoanDesk> {
 
     final loan = Loan(
       itemId: itemId,
+
       userId: userId,
+
       photoBytes: selection.photo,
+
       borrowedDateTime: now,
+
       dueDateTime: now.add(const Duration(hours: 48)),
     );
 
-    await save([...loans, loan]);
+    await save([...loans, loan], added: loan);
   }
 
   bool isOnLoan(String itemId) {
@@ -256,7 +285,11 @@ class _LoanDeskState extends State<LoanDesk> {
   Future<void> returnLoan(Loan loan) async {
     if (saving) return;
 
-    await save(loans.where((entry) => entry.loanId != loan.loanId).toList());
+    await save(
+      loans.where((entry) => entry.loanId != loan.loanId).toList(),
+
+      returned: loan,
+    );
   }
 
   Widget buildBody() {
@@ -339,6 +372,7 @@ class _LoanDeskState extends State<LoanDesk> {
 
             leading: CircleAvatar(
               backgroundColor: colours.primaryContainer,
+
               foregroundColor: colours.onPrimaryContainer,
 
               child: Icon(icons[item.key] ?? Icons.inventory_2),
@@ -346,6 +380,7 @@ class _LoanDeskState extends State<LoanDesk> {
 
             title: Text(
               item.value,
+
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
 
@@ -492,11 +527,7 @@ class _LoanDeskState extends State<LoanDesk> {
         users = updated;
       });
     } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save this user. Try again.')),
-      );
+      message('Could not save this user. Try again.');
     } finally {
       if (mounted) {
         setState(() {
