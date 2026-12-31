@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:uuid/uuid.dart';
 
 final _uuid = const Uuid();
@@ -5,9 +7,9 @@ final _uuid = const Uuid();
 class Loan {
   final String loanId;
   final String itemId;
-  // Only records saved before borrower selection can have no user ID.
   final String? userId;
   final String? photoPath;
+  final Uint8List? photoBytes;
   final DateTime borrowedDateTime;
   final DateTime dueDateTime;
 
@@ -18,6 +20,7 @@ class Loan {
     required this.dueDateTime,
     required this.itemId,
     this.photoPath,
+    this.photoBytes,
   });
 
   Loan({
@@ -26,6 +29,7 @@ class Loan {
     required this.dueDateTime,
     required this.itemId,
     this.photoPath,
+    this.photoBytes,
   }) : loanId = _uuid.v4();
 
   Loan assignTo(String id) {
@@ -34,6 +38,7 @@ class Loan {
       userId: id,
       itemId: itemId,
       photoPath: photoPath,
+      photoBytes: photoBytes,
       borrowedDateTime: borrowedDateTime,
       dueDateTime: dueDateTime,
     );
@@ -44,6 +49,9 @@ class Loan {
     itemId: json['itemId'] as String,
     userId: json['userId'] as String?,
     photoPath: json['photoPath'] as String?,
+    photoBytes: json['photoBytes'] == null
+        ? null
+        : Uint8List.fromList((json['photoBytes'] as List).cast<int>()),
     borrowedDateTime: DateTime.parse(json['borrowedDateTime'] as String),
     dueDateTime: DateTime.parse(json['dueDateTime'] as String),
   );
@@ -53,6 +61,7 @@ class Loan {
     'itemId': itemId,
     'userId': userId,
     'photoPath': photoPath,
+    if (photoBytes != null) 'photoBytes': photoBytes,
     'borrowedDateTime': borrowedDateTime.toString(),
     'dueDateTime': dueDateTime.toString(),
   };
